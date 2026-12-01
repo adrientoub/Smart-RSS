@@ -6,7 +6,7 @@
   "description": "__MSG_EXTENSION_DESCRIPTION__",
   "default_locale": "en",
   "manifest_version": 3,
-  "version": "3.0.0",
+  "version": "3.1.0",
   "background": {
     "service_worker": "scripts/bgprocess.js",
     "scripts": [

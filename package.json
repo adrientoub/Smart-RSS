@@ -1,6 +1,6 @@
 {
   "name": "smartrss",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "RSS Reader",
   "homepage": "https://github.com/adrientoub/Smart-RSS",
   "devDependencies": {

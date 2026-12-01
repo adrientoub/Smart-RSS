@@ -13,6 +13,7 @@
  * the worst outcome is a wrong "changed" verdict rather than unsafe output.
  */
 import he from "he";
+import type { ItemRecord } from "../../shared/records.ts";
 
 /** Elements whose contents are never visible to the reader. */
 const NON_RENDERED = /<(script|style|template|head)\b[^>]*>[\s\S]*?<\/\1>/gi;
@@ -44,27 +45,34 @@ export function htmlToText(html: string): string {
     return he.decode(withoutMarkup).replace(/\s+/g, " ").trim();
 }
 
-export interface ComparableArticle {
-    title: string;
-    content: string;
-}
+type RefetchedArticle = Partial<
+    Pick<ItemRecord, "title" | "content" | "date" | "author" | "enclosure">
+>;
 
-/**
- * True when the incoming article differs from the stored one in a way worth
- * showing the reader again.
- */
-export function articlesDiffer(existing: ComparableArticle, incoming: ComparableArticle): boolean {
-    if (existing.content !== incoming.content) {
-        const existingText = htmlToText(existing.content);
-
-        // Nothing readable stored to compare against, so treat it as changed.
-        if (!existingText) {
-            return true;
+/** Updates changed articles, but only a new title makes one unread again. */
+export function articleRefreshPatch(
+    existing: Pick<ItemRecord, "id" | "title" | "content">,
+    incoming: RefetchedArticle
+): (Partial<ItemRecord> & { id: string }) | undefined {
+    const titleChanged = (existing.title ?? "").trim() !== (incoming.title ?? "").trim();
+    if (!titleChanged) {
+        if (existing.content === incoming.content) {
+            return undefined;
         }
-        if (existingText !== htmlToText(incoming.content)) {
-            return true;
+        const existingText = htmlToText(existing.content);
+        if (existingText && existingText === htmlToText(incoming.content)) {
+            return undefined;
         }
     }
 
-    return (existing.title ?? "").trim() !== (incoming.title ?? "").trim();
+    return {
+        id: existing.id,
+        content: incoming.content,
+        title: incoming.title,
+        date: incoming.date,
+        author: incoming.author,
+        enclosure: incoming.enclosure,
+        parsedContent: {},
+        ...(titleChanged ? { unread: true, visited: false } : {}),
+    };
 }

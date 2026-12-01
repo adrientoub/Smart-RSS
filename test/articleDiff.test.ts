@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { articlesDiffer, htmlToText } from "../src/scripts/bgprocess/modules/articleDiff.ts";
+import { articleRefreshPatch, htmlToText } from "../src/scripts/bgprocess/modules/articleDiff.ts";
 
 describe("htmlToText", () => {
     it("strips tags and keeps the readable text", () => {
@@ -54,80 +54,96 @@ describe("htmlToText", () => {
     });
 });
 
-describe("articlesDiffer", () => {
-    const article = (title: string, content: string) => ({ title, content });
+describe("articleRefreshPatch", () => {
+    const article = (title: string, content: string) => ({ id: "article", title, content });
 
     it("reports no change when nothing changed", () => {
         const a = article("Title", "<p>Body</p>");
-        assert.equal(articlesDiffer(a, article("Title", "<p>Body</p>")), false);
+        assert.equal(articleRefreshPatch(a, article("Title", "<p>Body</p>")), undefined);
     });
 
     it("ignores markup-only changes", () => {
         assert.equal(
-            articlesDiffer(
+            articleRefreshPatch(
                 article("Title", "<p>Body</p>"),
                 article("Title", "<div class='x'>Body</div>")
             ),
-            false
+            undefined
         );
     });
 
     it("ignores whitespace-only changes", () => {
         assert.equal(
-            articlesDiffer(article("Title", "<p>Body</p>"), article("Title", "<p>  Body\n</p>")),
-            false
+            articleRefreshPatch(
+                article("Title", "<p>Body</p>"),
+                article("Title", "<p>  Body\n</p>")
+            ),
+            undefined
         );
     });
 
     it("ignores an added tracking script", () => {
         assert.equal(
-            articlesDiffer(
+            articleRefreshPatch(
                 article("Title", "<p>Body</p>"),
                 article("Title", "<p>Body</p><script>track()</script>")
             ),
-            false
+            undefined
         );
     });
 
-    it("detects changed visible text", () => {
-        assert.equal(
-            articlesDiffer(article("Title", "<p>Body</p>"), article("Title", "<p>New body</p>")),
-            true
+    it("updates changed visible text without overwriting unread or visited status", () => {
+        const patch = articleRefreshPatch(
+            article("Title", "<p>Body</p>"),
+            article("Title", "<p>New body</p>")
         );
+        assert.equal(patch.content, "<p>New body</p>");
+        assert.deepEqual(patch.parsedContent, {});
+        assert.equal("unread" in patch, false);
+        assert.equal("visited" in patch, false);
     });
 
-    it("detects a changed title even when the body is identical", () => {
-        assert.equal(
-            articlesDiffer(article("Old", "<p>Body</p>"), article("New", "<p>Body</p>")),
-            true
+    it("resets unread and visited status when the title changes even with the same body", () => {
+        const patch = articleRefreshPatch(
+            article("Old", "<p>Body</p>"),
+            article("New", "<p>Body</p>")
         );
+        assert.equal(patch.title, "New");
+        assert.equal(patch.unread, true);
+        assert.equal(patch.visited, false);
     });
 
     it("ignores surrounding whitespace in titles", () => {
         assert.equal(
-            articlesDiffer(article("  Title  ", "<p>Body</p>"), article("Title", "<p>Body</p>")),
-            false
+            articleRefreshPatch(
+                article("  Title  ", "<p>Body</p>"),
+                article("Title", "<p>Body</p>")
+            ),
+            undefined
         );
     });
 
     it("treats stored content with no readable text as changed", () => {
         assert.equal(
-            articlesDiffer(
+            articleRefreshPatch(
                 article("Title", "<script>x()</script>"),
                 article("Title", "<p>Body</p>")
-            ),
-            true
+            ).content,
+            "<p>Body</p>"
         );
-        assert.equal(articlesDiffer(article("Title", ""), article("Title", "<p>Body</p>")), true);
+        assert.equal(
+            articleRefreshPatch(article("Title", ""), article("Title", "<p>Body</p>")).content,
+            "<p>Body</p>"
+        );
     });
 
     it("tolerates a missing title", () => {
         assert.equal(
-            articlesDiffer(
-                { title: undefined as unknown as string, content: "<p>Body</p>" },
-                { title: undefined as unknown as string, content: "<p>Body</p>" }
+            articleRefreshPatch(
+                { id: "article", title: undefined, content: "<p>Body</p>" },
+                { content: "<p>Body</p>" }
             ),
-            false
+            undefined
         );
     });
 });

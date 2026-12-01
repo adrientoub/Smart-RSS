@@ -4,8 +4,8 @@
  * Membership is a snapshot taken when the query changes, not a live filter: an
  * article that is read while an unread-only list is open has to stay visible
  * until the list is rebuilt, or it would vanish from under the cursor the moment
- * it is opened. New articles are added as they arrive, and an article leaves
- * only when it is deleted or trashed out of scope.
+ * it is opened. New articles and articles that become unread can join the list
+ * without rebuilding it.
  */
 import { items } from "./data.ts";
 import { ui, uiStore, type ArticleQuery } from "./uiState.ts";
@@ -54,8 +54,7 @@ export function listArticles(): ItemRecord[] {
 }
 
 /**
- * Keeps the membership current: new articles join, deleted or trashed ones
- * leave. A change of read state deliberately does not.
+ * Admits new and newly unread articles without removing articles as they are read.
  */
 export function startArticleList(): void {
     items.subscribe((change) => {
@@ -65,16 +64,15 @@ export function startArticleList(): void {
             return;
         }
         for (const record of change.added) {
-            if (inQueryScope(record, query)) {
+            if ((!query.unreadOnly || record.unread) && inQueryScope(record, query)) {
                 membership.add(record.id);
             }
         }
-        for (const { record } of change.changed) {
-            if (!membership.has(record.id)) {
-                continue;
-            }
+        for (const { record, attrs } of change.changed) {
             if (record.deleted || (query.name !== "trash" && record.trashed)) {
                 membership.delete(record.id);
+            } else if (query.unreadOnly && attrs.unread === true && inQueryScope(record, query)) {
+                membership.add(record.id);
             }
         }
         for (const record of change.removed) {

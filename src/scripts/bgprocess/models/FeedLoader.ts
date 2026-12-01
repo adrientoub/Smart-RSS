@@ -8,7 +8,7 @@
  */
 import RSSParser, { type ParsedItem } from "../modules/RSSParser.ts";
 import { getFavicon } from "../modules/favicon.ts";
-import { articlesDiffer } from "../modules/articleDiff.ts";
+import { articleRefreshPatch } from "../modules/articleDiff.ts";
 import { getElementSetting } from "../../shared/elementSettings.ts";
 import { settingsStore } from "../../shared/settings.ts";
 import { items, sources } from "../../shared/stores.ts";
@@ -156,23 +156,9 @@ export default class FeedLoader {
                 if (existing.deleted) {
                     return;
                 }
-                if (
-                    articlesDiffer(
-                        { title: existing.title, content: existing.content },
-                        { title: item.title, content: item.content }
-                    )
-                ) {
-                    insert.push({
-                        id: existing.id,
-                        content: item.content,
-                        title: item.title,
-                        date: item.date,
-                        author: item.author,
-                        enclosure: item.enclosure,
-                        unread: true,
-                        visited: false,
-                        parsedContent: {},
-                    });
+                const patch = articleRefreshPatch(existing, item);
+                if (patch) {
+                    insert.push(patch);
                 }
                 return;
             }
